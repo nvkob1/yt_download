@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """
 YouTube Downloader GUI (tkinter)
-- วางลิงก์ + เลือกความชัด + เลือกโฟลเดอร์
-- progress bar, ความเร็ว, ETA, log
-- ปุ่มยกเลิก
-- ฝัง Chapters + metadata + thumbnail
+- Paste a link + choose quality + choose folder
+- Progress bar, speed, ETA, log
+- Cancel button
+- Embeds chapters + metadata + thumbnail
 """
 
 import os
@@ -51,7 +51,7 @@ def fmt_bytes(n):
 
 
 class QLogger:
-    """ส่ง log ของ yt-dlp เข้า queue เพื่อให้ GUI thread แสดง"""
+    """Send yt-dlp logs into a queue so the GUI thread can display them."""
 
     def __init__(self, q):
         self.q = q
@@ -85,7 +85,7 @@ class App:
         self.url_var = tk.StringVar()
         self.quality_var = tk.StringVar(value="best")
         self.dir_var = tk.StringVar(value=str(Path("./downloads").resolve()))
-        self.status_var = tk.StringVar(value="พร้อมดาวน์โหลด")
+        self.status_var = tk.StringVar(value="Ready to download")
 
         self.build_ui()
         self.root.after(100, self.poll_queue)
@@ -97,34 +97,34 @@ class App:
         frm.columnconfigure(1, weight=1)
         frm.rowconfigure(5, weight=1)
 
-        # ลิงก์
-        ttk.Label(frm, text="ลิงก์ YouTube").grid(row=0, column=0, sticky="w", **pad)
+        # Link
+        ttk.Label(frm, text="YouTube link").grid(row=0, column=0, sticky="w", **pad)
         self.url_entry = ttk.Entry(frm, textvariable=self.url_var)
         self.url_entry.grid(row=0, column=1, sticky="ew", **pad)
         self.url_entry.bind("<Return>", lambda e: self.start())
-        ttk.Button(frm, text="วาง", width=8, command=self.paste).grid(row=0, column=2, **pad)
+        ttk.Button(frm, text="Paste", width=8, command=self.paste).grid(row=0, column=2, **pad)
 
-        # ความชัด
-        ttk.Label(frm, text="ความชัด").grid(row=1, column=0, sticky="w", **pad)
+        # Quality
+        ttk.Label(frm, text="Quality").grid(row=1, column=0, sticky="w", **pad)
         ttk.Combobox(
             frm, textvariable=self.quality_var, values=QUALITIES, width=10
         ).grid(row=1, column=1, sticky="w", **pad)
 
-        # โฟลเดอร์
-        ttk.Label(frm, text="เซฟที่").grid(row=2, column=0, sticky="w", **pad)
+        # Folder
+        ttk.Label(frm, text="Save to").grid(row=2, column=0, sticky="w", **pad)
         ttk.Entry(frm, textvariable=self.dir_var).grid(row=2, column=1, sticky="ew", **pad)
-        ttk.Button(frm, text="เลือก...", width=8, command=self.choose_dir).grid(row=2, column=2, **pad)
+        ttk.Button(frm, text="Browse...", width=8, command=self.choose_dir).grid(row=2, column=2, **pad)
 
-        # ปุ่ม
+        # Buttons
         btns = ttk.Frame(frm)
         btns.grid(row=3, column=0, columnspan=3, sticky="ew", **pad)
-        self.start_btn = ttk.Button(btns, text="ดาวน์โหลด", command=self.start)
+        self.start_btn = ttk.Button(btns, text="Download", command=self.start)
         self.start_btn.pack(side="left")
-        self.cancel_btn = ttk.Button(btns, text="ยกเลิก", command=self.cancel, state="disabled")
+        self.cancel_btn = ttk.Button(btns, text="Cancel", command=self.cancel, state="disabled")
         self.cancel_btn.pack(side="left", padx=8)
-        ttk.Button(btns, text="เปิดโฟลเดอร์", command=self.open_dir).pack(side="right")
+        ttk.Button(btns, text="Open folder", command=self.open_dir).pack(side="right")
 
-        # progress
+        # Progress
         prog = ttk.Frame(frm)
         prog.grid(row=4, column=0, columnspan=3, sticky="ew", **pad)
         prog.columnconfigure(0, weight=1)
@@ -132,7 +132,7 @@ class App:
         self.progress.grid(row=0, column=0, sticky="ew")
         ttk.Label(prog, textvariable=self.status_var).grid(row=1, column=0, sticky="w", pady=(4, 0))
 
-        # log
+        # Log
         logf = ttk.Frame(frm)
         logf.grid(row=5, column=0, columnspan=3, sticky="nsew", padx=12, pady=(6, 12))
         logf.rowconfigure(0, weight=1)
@@ -183,19 +183,19 @@ class App:
             return
         url = self.url_var.get().strip()
         if not url:
-            messagebox.showwarning("ขาดข้อมูล", "กรุณาใส่ลิงก์ YouTube")
+            messagebox.showwarning("Missing input", "Please enter a YouTube link.")
             return
         if shutil.which("ffmpeg") is None:
             messagebox.showerror(
-                "ไม่พบ ffmpeg",
-                "ต้องมี ffmpeg ใน PATH เพื่อรวมไฟล์และฝัง Chapters\n"
+                "ffmpeg not found",
+                "ffmpeg must be in your PATH to merge files and embed chapters.\n"
                 "Windows: winget install ffmpeg",
             )
             return
         try:
             fmt = get_format_string(self.quality_var.get())
         except ValueError:
-            messagebox.showerror("ผิดพลาด", f"ความชัดไม่รองรับ: {self.quality_var.get()}")
+            messagebox.showerror("Error", f"Unsupported quality: {self.quality_var.get()}")
             return
 
         outdir = Path(self.dir_var.get())
@@ -203,7 +203,7 @@ class App:
 
         self.cancel_event.clear()
         self.progress["value"] = 0
-        self.status_var.set("กำลังเริ่ม...")
+        self.status_var.set("Starting...")
         self.set_busy(True)
         self.write_log(f"→ {url}  ({self.quality_var.get()})")
 
@@ -214,7 +214,7 @@ class App:
 
     def cancel(self):
         self.cancel_event.set()
-        self.status_var.set("กำลังยกเลิก...")
+        self.status_var.set("Cancelling...")
 
     # ---------- worker thread ----------
     def run_download(self, url, fmt, outdir):
@@ -233,14 +233,14 @@ class App:
                 if speed:
                     text += f"  •  {fmt_bytes(speed)}/s"
                 if eta is not None:
-                    text += f"  •  เหลือ {int(eta)} วินาที"
+                    text += f"  •  {int(eta)}s remaining"
                 q.put(("progress", pct, text))
             elif d["status"] == "finished":
-                q.put(("progress", 100, "ดาวน์โหลดไฟล์เสร็จ กำลังประมวลผล..."))
+                q.put(("progress", 100, "Download finished, processing..."))
 
         def pp_hook(d):
             if d["status"] == "started":
-                q.put(("log", f"  ประมวลผล: {d['postprocessor']}"))
+                q.put(("log", f"  Processing: {d['postprocessor']}"))
 
         opts = {
             "format": fmt,
@@ -271,7 +271,7 @@ class App:
             else:
                 q.put(("error", str(e)))
 
-    # ---------- GUI thread: อ่านผลจาก queue ----------
+    # ---------- GUI thread: read results from the queue ----------
     def poll_queue(self):
         try:
             while True:
@@ -285,19 +285,19 @@ class App:
                 elif kind == "done":
                     self.progress["value"] = 100
                     n = msg[1]
-                    self.status_var.set("✓ เสร็จเรียบร้อย")
+                    self.status_var.set("✓ Done")
                     self.write_log(
-                        f"✓ เสร็จ — ฝัง {n} chapters" if n
-                        else "✓ เสร็จ — คลิปนี้ไม่มี chapters ให้ฝัง"
+                        f"✓ Done — embedded {n} chapters" if n
+                        else "✓ Done — this video has no chapters to embed"
                     )
                     self.set_busy(False)
                 elif kind == "cancelled":
                     self.progress["value"] = 0
-                    self.status_var.set("ยกเลิกแล้ว")
-                    self.write_log("✗ ยกเลิกแล้ว (ไฟล์ .part อาจค้างในโฟลเดอร์)")
+                    self.status_var.set("Cancelled")
+                    self.write_log("✗ Cancelled (a .part file may remain in the folder)")
                     self.set_busy(False)
                 elif kind == "error":
-                    self.status_var.set("เกิดข้อผิดพลาด")
+                    self.status_var.set("An error occurred")
                     self.write_log(f"✗ {msg[1]}")
                     self.set_busy(False)
         except queue.Empty:
